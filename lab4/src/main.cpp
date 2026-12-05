@@ -1,4 +1,5 @@
-﻿#include "sorting/SelectionSort.hpp"
+﻿
+#include "sorting/SelectionSort.hpp"
 #include "sorting/BucketSort.hpp"
 #include "graph/UndirectedGraph.hpp"
 
@@ -7,6 +8,9 @@
 #include <string>
 #include <limits>
 #include <exception>
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
 
 void demonstrateSelectionSort() {
     int count;
@@ -22,6 +26,7 @@ void demonstrateSelectionSort() {
     std::vector<int> values(count);
 
     std::cout << "Enter " << count << " integers:\n";
+
     for (int& value : values) {
         std::cin >> value;
     }
@@ -34,9 +39,11 @@ void demonstrateSelectionSort() {
     selectionSort(values.begin(), values.end());
 
     std::cout << "Sorted result: ";
+
     for (int value : values) {
         std::cout << value << " ";
     }
+
     std::cout << '\n';
 }
 
@@ -54,6 +61,7 @@ void demonstrateBucketSort() {
     std::vector<double> values(count);
 
     std::cout << "Enter " << count << " decimal numbers:\n";
+
     for (double& value : values) {
         std::cin >> value;
     }
@@ -66,9 +74,11 @@ void demonstrateBucketSort() {
     bucketSort(values.begin(), values.end());
 
     std::cout << "Sorted result: ";
+
     for (double value : values) {
         std::cout << value << " ";
     }
+
     std::cout << '\n';
 }
 
@@ -86,8 +96,10 @@ void demonstrateGraph(UndirectedGraph<std::string>& graph) {
 
     for (int i = 0; i < vertexCount; ++i) {
         std::string vertex;
+
         std::cout << "Enter vertex " << i + 1 << ": ";
         std::cin >> vertex;
+
         graph.addVertex(vertex);
     }
 
@@ -105,6 +117,7 @@ void demonstrateGraph(UndirectedGraph<std::string>& graph) {
 
         std::cout << "Enter edge " << i + 1
                   << " (two vertices): ";
+
         std::cin >> first >> second;
 
         try {
@@ -115,6 +128,116 @@ void demonstrateGraph(UndirectedGraph<std::string>& graph) {
     }
 
     std::cout << "Graph created successfully.\n";
+}
+
+// Remove spaces around a vertex name.
+std::string trim(const std::string& value) {
+    const std::string whitespace = " \t\r\n";
+
+    const std::size_t first =
+        value.find_first_not_of(whitespace);
+
+    if (first == std::string::npos) {
+        return "";
+    }
+
+    const std::size_t last =
+        value.find_last_not_of(whitespace);
+
+    return value.substr(first, last - first + 1);
+}
+
+// Write a safely quoted Graphviz label.
+void writeQuoted(std::ofstream& file, const std::string& value) {
+    file << '"';
+
+    for (char character : value) {
+        if (character == '"' || character == '\\') {
+            file << '\\';
+        }
+
+        file << character;
+    }
+
+    file << '"';
+}
+
+// Generate and open the graph image.
+bool generateGraphImage(
+    const UndirectedGraph<std::string>& graph) {
+
+    std::ofstream file("lab4_graph.dot");
+
+    if (!file) {
+        std::cout << "Could not create Graphviz file.\n";
+        return false;
+    }
+
+    file << "graph G {\n";
+    file << "  graph [overlap=false, splines=true];\n";
+    file << "  node [shape=circle, style=filled, "
+            "fillcolor=lightblue];\n";
+    file << "  edge [color=darkgreen, penwidth=2];\n";
+
+    std::istringstream input(graph.toString());
+    std::string line;
+
+    while (std::getline(input, line)) {
+        const std::size_t colon = line.find(':');
+
+        if (colon == std::string::npos) {
+            continue;
+        }
+
+        std::string vertex = trim(line.substr(0, colon));
+
+        if (vertex.empty()) {
+            continue;
+        }
+
+        // Include every vertex, even isolated vertices.
+        file << "  ";
+        writeQuoted(file, vertex);
+        file << ";\n";
+
+        std::string neighborsText = line.substr(colon + 1);
+        std::istringstream neighbors(neighborsText);
+        std::string neighbor;
+
+        while (std::getline(neighbors, neighbor, ',')) {
+            neighbor = trim(neighbor);
+
+            // Add each undirected edge only once.
+            if (!neighbor.empty() && vertex < neighbor) {
+                file << "  ";
+                writeQuoted(file, vertex);
+                file << " -- ";
+                writeQuoted(file, neighbor);
+                file << ";\n";
+            }
+        }
+    }
+
+    file << "}\n";
+    file.close();
+
+    const std::string command =
+        "\"C:\\Program Files\\Graphviz\\bin\\dot.exe\" "
+        "-Tpng lab4_graph.dot -o lab4_graph.png";
+
+    if (std::system(command.c_str()) != 0) {
+        std::cout << "Graphviz could not generate the image.\n";
+        return false;
+    }
+
+    std::cout << "Graph image created: lab4_graph.png\n";
+
+    // Open the PNG image in Windows.
+    if (std::system("start \"\" \"lab4_graph.png\"") != 0) {
+        std::cout << "Image created, but could not open automatically.\n";
+    }
+
+    return true;
 }
 
 int main() {
@@ -132,8 +255,10 @@ int main() {
 
         if (!(std::cin >> choice)) {
             std::cin.clear();
+
             std::cin.ignore(
                 std::numeric_limits<std::streamsize>::max(), '\n');
+
             std::cout << "Invalid input.\n";
             continue;
         }
@@ -143,27 +268,37 @@ int main() {
                 case 1:
                     demonstrateSelectionSort();
                     break;
+
                 case 2:
                     demonstrateBucketSort();
                     break;
+
                 case 3:
                     graph.clear();
                     demonstrateGraph(graph);
                     break;
+
                 case 4:
                     if (graph.empty()) {
                         std::cout << "The graph is empty.\n";
                     } else {
-                        std::cout << "\nGraph:\n" << graph.toString();
+                        std::cout << "\nGraph:\n";
+                        std::cout << graph.toString();
+
                         std::cout << "Vertices: "
                                   << graph.vertexCount() << '\n';
+
                         std::cout << "Edges: "
                                   << graph.edgeCount() << '\n';
+
+                        generateGraphImage(graph);
                     }
                     break;
+
                 case 0:
                     std::cout << "Exiting Lab 4.\n";
                     break;
+
                 default:
                     std::cout << "Invalid choice.\n";
                     break;
